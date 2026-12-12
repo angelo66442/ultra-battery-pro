@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<link rel="manifest" href="/manifest.json">
+<title>ULTRA BATTERY PRO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080d18;color:#eef5ff;font-family:Arial,sans-serif}
+header{padding:25px 20px;background:linear-gradient(130deg,#102d48,#181333);border-bottom:1px solid #25435a}
+.brand{font-size:23px;font-weight:900;color:#52edc3;letter-spacing:1px}
+header p{color:#a8bfd1;font-size:13px}
+main{max-width:700px;margin:auto;padding:16px}
+.card{background:#111d2e;border:1px solid #263e54;border-radius:19px;padding:19px;margin-bottom:15px}
+h2{font-size:17px;margin:0 0 15px}
+.muted{color:#91a8bf;font-size:13px}
+.battery{font-size:54px;font-weight:900;color:#52edc3;margin:8px 0}
+.bar{height:9px;background:#26394d;border-radius:20px;overflow:hidden}
+.fill{height:100%;width:0;background:linear-gradient(90deg,#28bda8,#6af2bd);transition:width .5s}
+button{border:0;border-radius:12px;padding:13px 15px;background:#40dcb5;color:#071a20;font-weight:bold;cursor:pointer}
+.secondary{background:#263c52;color:white}
+.buttons{display:flex;gap:9px;flex-wrap:wrap}
+.profile{flex:1;min-width:100px}
+.profile.active{outline:2px solid #56edc5;background:#174c49}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#0b1523;border-radius:12px;padding:13px}
+.stat strong{display:block;font-size:17px;color:#56eac4;margin-top:7px}
+.app{display:flex;align-items:center;gap:11px;padding:12px 2px;border-bottom:1px solid #26394d;overflow-wrap:anywhere}
+.app input{width:19px;height:19px;accent-color:#43dfb8}
+.app span{font-size:13px}
+.warning{font-size:12px;line-height:1.6;color:#ffcf85}
+.status{color:#5ce8c2;font-size:13px}
+footer{text-align:center;padding:20px;color:#70869d;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+<div class="brand">⚡ ULTRA BATTERY PRO</div>
+<p>SMART ENERGY CONTROL · ANDROID 10+</p>
+</header>
+<main>
+<section class="card">
+<h2>Monitor de energía</h2>
+<div class="battery" id="percent">--%</div>
+<div class="bar"><div class="fill" id="fill"></div></div>
+<p class="muted" id="batteryInfo">Consultando batería...</p>
+<button class="secondary" onclick="battery()">Actualizar datos</button>
+</section>
+
+<section class="card">
+<h2>Centro de ahorro</h2>
+<p class="status" id="current">Perfil normal activo</p>
+<div class="buttons">
+<button class="profile" onclick="setProfile('extreme',this)">EXTREMO</button>
+<button class="profile" onclick="setProfile('balanced',this)">EQUILIBRADO</button>
+<button class="profile" onclick="setProfile('normal',this)">NORMAL</button>
+</div>
+<p class="warning">Los perfiles guardan tu configuración. Las restricciones reales del sistema requieren permisos especiales de Android.</p>
+</section>
+
+<section class="card">
+<h2>Mi dispositivo</h2>
+<div class="statgrid">
+<div class="stat">Android<strong id="android">--</strong></div>
+<div class="stat">Modelo<strong id="model">--</strong></div>
+<div class="stat">ROOT<strong id="root">--</strong></div>
+<div class="stat">Arquitectura<strong id="abi">--</strong></div>
+</div>
+</section>
+
+<section class="card">
+<h2>Aplicaciones permitidas</h2>
+<p class="muted">Marca las aplicaciones que deseas mantener en tu lista permitida.</p>
+<input id="search" placeholder="Buscar aplicación..." style="width:100%;padding:13px;border-radius:10px;background:#091524;color:white;border:1px solid #30465a">
+<div id="apps">Cargando aplicaciones...</div>
+<div class="buttons" style="margin-top:14px">
+<button onclick="save()">Guardar selección</button>
+<button class="secondary" onclick="restore()">Restaurar</button>
+</div>
+<p id="saved" class="status"></p>
+</section>
+</main>
+<footer>ULTRA BATTERY PRO · ENERGY MANAGEMENT</footer>
+<script>
+let selected=new Set();
+let allApps=[];
+
+async function device(){
+ try{
+  const d=await fetch('/api/device').then(r=>r.json());
+  document.getElementById('android').textContent=d.android;
+  document.getElementById('model').textContent=d.model;
+  document.getElementById('root').textContent=d.root?'Disponible':'No detectado';
+  document.getElementById('abi').textContent=d.abi;
+ }catch{}
+}
+
+async function battery(){
+ try{
+  const b=await fetch('/api/battery').then(r=>r.json());
+  if(!b.available){
+   document.getElementById('batteryInfo').textContent='Instala Termux:API y su aplicación complementaria para consultar datos.';
+   return;
+  }
+  document.getElementById('percent').textContent=(b.percentage??'--')+'%';
+  document.getElementById('fill').style.width=(b.percentage||0)+'%';
+  document.getElementById('batteryInfo').textContent=
+   'Estado: '+(b.status||'No disponible')+' · Temperatura: '+(b.temperature??'--')+' °C';
+ }catch{}
+}
+
+async function loadApps(){
+ try{
+  const d=await fetch('/api/apps').then(r=>r.json());
+  allApps=d.apps;
+  const old=localStorage.getItem('allowed');
+  selected=new Set(old?JSON.parse(old):allApps);
+  renderApps();
+ }catch{
+  document.getElementById('apps').textContent='No se pudo cargar la lista.';
+ }
+}
+
+function renderApps(){
+ const box=document.getElementById('apps');
+ box.innerHTML='';
+ const query=document.getElementById('search').value.toLowerCase();
+ allApps.filter(a=>a.toLowerCase().includes(query)).forEach(a=>{
+  const label=document.createElement('label');
+  label.className='app';
+  const input=document.createElement('input');
+  input.type='checkbox';
+  input.checked=selected.has(a);
+  input.onchange=()=>input.checked?selected.add(a):selected.delete(a);
+  const span=document.createElement('span');
+  span.textContent=a;
+  label.append(input,span);
+  box.append(label);
+ });
+ if(!allApps.length)box.textContent='No hay aplicaciones de usuario disponibles.';
+}
+
+function save(){
+ localStorage.setItem('allowed',JSON.stringify([...selected]));
+ document.getElementById('saved').textContent='Guardadas '+selected.size+' aplicaciones.';
+}
+
+function restore(){
+ selected=new Set(allApps);
+ localStorage.setItem('allowed',JSON.stringify([...selected]));
+ renderApps();
+ document.getElementById('saved').textContent='Lista restaurada.';
+}
+
+async function setProfile(profile,button){
+ try{
+  await fetch('/api/profile',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({profile})
+  });
+  document.querySelectorAll('.profile').forEach(x=>x.classList.remove('active'));
+  button.classList.add('active');
+  document.getElementById('current').textContent=
+   'Perfil '+profile+' seleccionado';
+ }catch{}
+}
+
+document.getElementById('search').addEventListener('input',renderApps);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
+device();
+battery();
+loadApps();
+</script>
+</body>
+</html>
